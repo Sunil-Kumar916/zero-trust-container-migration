@@ -18,7 +18,7 @@ The deployment eliminates inbound public exposure using Cloudflare Zero Trust, i
 
 ## 🏗️ System Architecture
 
-![Architecture Blueprint](<img width="2688" height="1512" alt="Zero trust container migration" src="https://github.com/user-attachments/assets/8670ce66-ea41-4a8d-987e-d8a3689e53e4" />)
+![Architecture Blueprint]<img width="2688" height="1512" alt="Zero trust container migration" src="https://github.com/user-attachments/assets/8670ce66-ea41-4a8d-987e-d8a3689e53e4" />
 
 ---
 
