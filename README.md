@@ -53,3 +53,92 @@ The deployment eliminates inbound public exposure using Cloudflare Zero Trust, i
   sudo rfkill block wifi
   sudo netplan set wifis=null
   sudo netplan apply
+
+  Configured systemd-logind to prevent lid-close suspend during continuous headless operation:
+
+**Bash**
+  sudo sed -i 's/#HandleLidSwitch=suspend/HandleLidSwitch=ignore/' /etc/systemd/logind.conf
+  sudo systemctl restart systemd-logind
+
+  Installed TLP to protect battery cell longevity while acting as an uninterrupted power supply (UPS):
+
+**Bash**
+  sudo apt install -y tlp
+  printf "START_CHARGE_THRESH_BAT0=75\nSTOP_CHARGE_THRESH_BAT0=80\n" | sudo tee /etc/tlp.d/01-battery.conf
+  sudo systemctl enable --now tlp
+  sudo tlp setcharge
+
+### Phase 2: Network Hardening & Tailscale VPN
+
+  Restricted SSH exclusively to authenticated Tailscale VPN nodes (M710q Management PC) and blocked broad port 22 access:
+
+**Bash**
+
+  sudo ufw default deny incoming
+  sudo ufw allow in on tailscale0 from 100.x.x.x to any port 22 proto tcp
+  sudo ufw enable
+
+### Phase 3: Isolated Container Networking & Deployment
+
+  Created an internal isolated Docker network:
+
+**Bash**
+
+  docker network create client-net
+
+  Deployed website containers with read-only volume mounts and no published host ports (-p omitted):
+
+**Bash**
+
+  docker run -d \
+    --name academy-trial \
+    --restart unless-stopped \
+    --network client-net \
+    -v /home/webadmin01/sites/academy-trial:/usr/share/nginx/html:ro \
+    nginx:alpine
+
+  Deployed the Cloudflare Tunnel connector on the same network:
+
+**Bash**
+
+  docker run -d \
+    --name cloudflared \
+    --restart unless-stopped \
+    --network client-net \
+    cloudflare/cloudflared:latest tunnel --no-autoupdate run --token <TUNNEL_TOKEN>
+
+### Phase 4: Traffic Cutover & Zero-Trust Routing
+
+  Configured routes in Cloudflare Zero Trust Dashboard:
+
+  ekanshashootingacademy.in ➔ http://academy-trial:80
+
+  www.ekanshashootingacademy.in ➔ http://academy-trial:80
+
+  karate.ekanshashootingacademy.in ➔ http://karate-academy:80
+
+  Removed legacy DNS A records pointing to ek-web01.
+
+  Verified live delivery over HTTPS, then safely powered down legacy server ek-web01.
+
+### Phase 5: Offsite Cloud Backup Automation
+
+  Configured rclone on ek-web02 using a dedicated Google Cloud OAuth Client ID (bypassing public API rate limits) linked to     sunil.sysadmin@gmail.com:
+
+**Bash**
+  
+  rclone config
+  # Created remote: gdrive with personal OAuth Client ID & Secret
+  Automated backups via shell script and crontab scheduled daily at 02:00 AM:
+
+**Bash**
+  0 2 * * * /home/webadmin01/backup-to-gdrive.sh >> /home/webadmin01/backup.log 2>&1
+
+**🔒 Security & Privacy Practices**
+  No Inbound Web Ports: UFW blocks ports 80/443. All traffic enters encrypted via Cloudflare's outbound-only tunnel.
+
+  Tailscale Access Only: SSH is exclusively open to private Tailscale VPN IP addresses.
+
+  Immutable Container Roots: Web files are mounted strictly as read-only (:ro).
+
+  Data Isolation: Backups stored on a dedicated cloud drive completely outside the local Active Directory domain.
